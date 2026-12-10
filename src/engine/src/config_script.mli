@@ -11,6 +11,9 @@ module Output : sig
   val default : t
 end
 
+(** Possibly run the config script. If the build directory contains the output
+    from a previous run of the config script then that output is parsed and
+    used instead. *)
 val run
   :  Build_dir.t
   -> Package_meta.t

@@ -158,6 +158,8 @@ module Link_executable : sig
     }
 end
 
+(** Abstract representation of a step in a build plan. These usually correspond
+    to invocations of the compiler. *)
 type t =
   | Compile_ocaml_source of Compile_ocaml_source.t
   | Compile_ocaml_interface of Compile_ocaml_interface.t

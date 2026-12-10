@@ -10,7 +10,42 @@ module type Name = sig
   module Map : Map.S with type key = t
 end
 
+module type S = sig
+  type 'a t
+  type name_t
+
+  val to_dyn : 'a Dyn.builder -> 'a t -> Dyn.t
+
+  module Node : sig
+    type 'a t
+
+    val to_dyn : 'a Dyn.builder -> 'a t -> Dyn.t
+    val equal : 'a t -> 'a t -> eq:('a -> 'a -> bool) -> bool
+    val name : _ t -> name_t
+    val value : 'a t -> 'a
+    val children : 'a t -> 'a t list
+    val parents : 'a t -> 'a t list
+    val transitive_closure_in_child_first_order : 'a t -> include_start:bool -> 'a t list
+  end
+
+  val roots : 'a t -> 'a Node.t Seq.t
+  val leaves : 'a t -> 'a Node.t Seq.t
+  val get_node : 'a t -> name:name_t -> 'a Node.t
+
+  val to_string_graph
+    :  'a t
+    -> node_to_string:('a Node.t -> string)
+    -> String.Set.t String.Map.t
+
+  val all_nodes : 'a t -> 'a Node.t list
+  val all_names : _ t -> name_t list
+  val num_nodes : _ t -> int
+  val all_nodes_in_child_first_order : 'a t -> 'a Node.t list
+end
+
 module Make (Name : Name) = struct
+  type name_t = Name.t
+
   module Node = struct
     type 'a t =
       { name : Name.t

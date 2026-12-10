@@ -4,6 +4,10 @@ open Alice_package
 open Alice_ocaml_toolchain
 
 module Build_dag = struct
+  (* Note that the [Op.t] is used to _name_ the nodes in the graph. This lets
+     us later retrieve a build node by its op. A node may be responsible for
+     creating multiple output files, so naming nodes by their outputs won't
+     work. *)
   include Alice_dag.Make (Op)
 
   type nonrec t = unit t
@@ -151,7 +155,7 @@ module Build_dag = struct
   ;;
 end
 
-module Build_plan = struct
+module Build_node = struct
   include Build_dag.Node
 
   type nonrec t = unit t
@@ -565,7 +569,7 @@ let create
   { build_dag; package_typed; lsp_ops }
 ;;
 
-let build_plan { build_dag; _ } ~op = Build_dag.get_node build_dag ~name:op
+let node_of_op { build_dag; _ } ~op = Build_dag.get_node build_dag ~name:op
 
 let plan_exe ({ build_dag; _ } : (Type_bool.true_t, _) t) =
   Build_dag.link_executable_op_node_or_panic build_dag
@@ -590,7 +594,7 @@ let dot { build_dag; _ } =
   in
   Build_dag.all_nodes build_dag
   |> List.fold_left ~init:String.Map.empty ~f:(fun acc node ->
-    let op = Build_plan.op node in
+    let op = Build_node.op node in
     let inputs =
       (Op.generated_inputs op |> List.map ~f:gen_file_to_string)
       @ (Op.src_input op

@@ -5,7 +5,7 @@ open Alice_error
 open Alice_ocaml_toolchain
 module File_ops = Alice_io.File_ops
 module Log = Alice_log
-module Build_plan = Build_graph.Build_plan
+module Build_node = Build_graph.Build_node
 module Package_with_deps = Dependency_graph.Package_with_deps
 module Builtin_module = Alice_builtin_module
 module Package_base_dir = Build_dir.Package_base_dir
@@ -399,7 +399,7 @@ end
    any of its source dependencies. *)
 let incremental_files_to_build build_plan package_base_dir =
   let rec loop build_plan =
-    let deps = Build_plan.deps build_plan in
+    let deps = Build_node.deps build_plan in
     let to_rebuild =
       List.fold_left deps ~init:Gen_file.Set.empty ~f:(fun acc_to_rebuild dep ->
         let to_rebuild = loop dep in
@@ -408,12 +408,12 @@ let incremental_files_to_build build_plan package_base_dir =
     match Gen_file.Set.is_empty to_rebuild with
     | false ->
       (* If any dependencies need rebuilding, all our out outputs need rebuilding too. *)
-      Gen_file.Set.union (Build_plan.outputs build_plan) to_rebuild
+      Gen_file.Set.union (Build_node.outputs build_plan) to_rebuild
     | true ->
       (* Rebuild all the outputs which either don't exist, or whose mtime
          is earlier than the latest mtime among source files which the
          output depends on. *)
-      Gen_file.Set.filter (Build_plan.outputs build_plan) ~f:(fun output ->
+      Gen_file.Set.filter (Build_node.outputs build_plan) ~f:(fun output ->
         let output_abs = Package_base_dir.gen_file package_base_dir output in
         match File_ops.exists output_abs with
         | false ->
@@ -422,7 +422,7 @@ let incremental_files_to_build build_plan package_base_dir =
         | true ->
           (* File exists. If it has a source file, compare the source
              file's mtime with this file's mtime. *)
-          (match Build_plan.src_input build_plan with
+          (match Build_node.src_input build_plan with
            | None ->
              (* No source dependency, so no need ot rebuild. *)
              false
@@ -440,14 +440,14 @@ module Action_graph = struct
     type t =
       { action : Action.t
       ; package_id : Package_id.t
-      ; build_plan : Build_plan.t
+      ; build_plan : Build_node.t
       ; mutable remaining_children_to_build : int
       }
 
     let equal t { action; package_id; build_plan; remaining_children_to_build } =
       Action.equal t.action action
       && Package_id.equal t.package_id package_id
-      && Build_plan.equal t.build_plan build_plan
+      && Build_node.equal t.build_plan build_plan
       && Int.equal t.remaining_children_to_build remaining_children_to_build
     ;;
 
@@ -517,7 +517,7 @@ module Action_graph = struct
   let log_build node =
     let open Alice_ui in
     let entry : Entry.t = Node.value node in
-    let outputs = Build_plan.outputs entry.build_plan in
+    let outputs = Build_node.outputs entry.build_plan in
     Log.info
       ~package_id:entry.package_id
       [ Pp.textf
@@ -620,7 +620,7 @@ let make_action_graph
       (* At least one of this package's dependencies was just rebuilt.
          Rebuild this entire package. *)
       List.fold_left build_plans ~init:Gen_file.Set.empty ~f:(fun acc build_plan ->
-        Gen_file.Set.union acc (Build_plan.transitive_closure_outputs build_plan))
+        Gen_file.Set.union acc (Build_node.transitive_closure_outputs build_plan))
     | Reused ->
       (* No deps were rebuilt, so only rebuild the artifacts which are
          missing or whose inputs have changed since the last build. *)
@@ -631,8 +631,8 @@ let make_action_graph
   then None
   else (
     let all_ops =
-      List.concat_map build_plans ~f:Build_plan.transitive_closure
-      |> List.map ~f:Build_plan.op
+      List.concat_map build_plans ~f:Build_node.transitive_closure
+      |> List.map ~f:Build_node.op
       |> Op.Set.of_list
     in
     let ops_that_need_to_run =
@@ -645,11 +645,11 @@ let make_action_graph
         ops_that_need_to_run
         ~init:Action_graph.Staging.empty
         ~f:(fun op staging ->
-          let build_plan = Build_graph.build_plan build_graph ~op in
+          let build_plan = Build_graph.node_of_op build_graph ~op in
           let child_names =
-            Build_plan.deps build_plan
+            Build_node.deps build_plan
             |> List.filter_map ~f:(fun build_plan ->
-              let op = Build_plan.op build_plan in
+              let op = Build_node.op build_plan in
               if Op.Set.mem op ops_that_need_to_run then Some op else None)
           in
           let action = Action_builder.op_action action_builder op in

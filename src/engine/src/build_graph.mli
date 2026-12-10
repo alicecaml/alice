@@ -3,7 +3,11 @@ open Alice_package
 open Alice_hierarchy
 open Type_bool
 
-module Build_plan : sig
+module Build_node : sig
+  (** A node in the build graph represents a single operation which consumes
+      some input files and produces some output files. A node has dependencies
+      which are the nodes whose operations must be completed before the
+      operation associated with this node can be run. *)
   type t
 
   val equal : t -> t -> bool
@@ -28,8 +32,8 @@ val create
   -> Build_config.t
   -> ('exe, 'lib) t
 
-val build_plan : (_, _) t -> op:Op.t -> Build_plan.t
-val plan_exe : (true_t, _) t -> Build_plan.t
-val plan_lib : (_, true_t) t -> Build_plan.t
-val plan_lsp : (_, true_t) t -> Build_plan.t
+val node_of_op : (_, _) t -> op:Op.t -> Build_node.t
+val plan_exe : (true_t, _) t -> Build_node.t
+val plan_lib : (_, true_t) t -> Build_node.t
+val plan_lsp : (_, true_t) t -> Build_node.t
 val dot : (_, _) t -> string
