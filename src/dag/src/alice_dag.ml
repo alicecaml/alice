@@ -31,6 +31,7 @@ module type S = sig
   val roots : 'a t -> 'a Node.t Seq.t
   val leaves : 'a t -> 'a Node.t Seq.t
   val get_node : 'a t -> name:name_t -> 'a Node.t
+  val map_node : 'a t -> f:('a Node.t -> 'b) -> 'b t
 
   val to_string_graph
     :  'a t
@@ -132,6 +133,46 @@ module Make (Name : Name) = struct
       Alice_error.panic
         [ Pp.textf "Failed to find node with name: %s" (Name.to_dyn name |> Dyn.to_string)
         ]
+  ;;
+
+  (* Generate a dag from an array of nodes. Each node in the array is expected
+     to have an empty list of children and parents. These will be populated as
+     the dag is constructed. *)
+  let of_node_array nodes =
+    let nodes_by_name =
+      Array.to_seq nodes
+      |> Seq.map ~f:(fun (node : _ Node.t) -> node.name, node)
+      |> Name.Map.of_seq
+    in
+    let get_node name =
+      match Name.Map.find_opt name nodes_by_name with
+      | Some node -> node
+      | None ->
+        Alice_error.panic
+          [ Pp.textf
+              "While finalizing DAG, no node with name: %s"
+              (Name.to_dyn name |> Dyn.to_string)
+          ]
+    in
+    Array.iter nodes ~f:(fun (node : _ Node.t) ->
+      List.iter node.child_names ~f:(fun child_name ->
+        let child_node = get_node child_name in
+        node.children <- child_node :: node.children;
+        child_node.parents <- node :: child_node.parents));
+    { nodes; nodes_by_name }
+  ;;
+
+  let map_node t ~f =
+    let nodes =
+      Array.map t.nodes ~f:(fun (node : _ Node.t) ->
+        { Node.name = node.name
+        ; value = f node
+        ; child_names = node.child_names
+        ; children = []
+        ; parents = []
+        })
+    in
+    of_node_array nodes
   ;;
 
   let to_string_graph t ~node_to_string =
@@ -256,38 +297,16 @@ module Make (Name : Name) = struct
     let finalize t =
       let open Result.O in
       let+ () = validate t in
-      let nodes =
-        Name.Map.to_seq t
-        |> Seq.map ~f:(fun ((_, staging_node) : _ * _ Staging_node.t) ->
-          { Node.name = staging_node.name
-          ; value = staging_node.value
-          ; child_names = staging_node.child_names
-          ; children = []
-          ; parents = []
-          })
-        |> Array.of_seq
-      in
-      let nodes_by_name =
-        Array.to_seq nodes
-        |> Seq.map ~f:(fun (node : _ Node.t) -> node.name, node)
-        |> Name.Map.of_seq
-      in
-      let get_node name =
-        match Name.Map.find_opt name nodes_by_name with
-        | Some node -> node
-        | None ->
-          Alice_error.panic
-            [ Pp.textf
-                "While finalizing DAG, no node with name: %s"
-                (Name.to_dyn name |> Dyn.to_string)
-            ]
-      in
-      Array.iter nodes ~f:(fun (node : _ Node.t) ->
-        List.iter node.child_names ~f:(fun child_name ->
-          let child_node = get_node child_name in
-          node.children <- child_node :: node.children;
-          child_node.parents <- node :: child_node.parents));
-      { nodes; nodes_by_name }
+      Name.Map.to_seq t
+      |> Seq.map ~f:(fun ((_, staging_node) : _ * _ Staging_node.t) ->
+        { Node.name = staging_node.name
+        ; value = staging_node.value
+        ; child_names = staging_node.child_names
+        ; children = []
+        ; parents = []
+        })
+      |> Array.of_seq
+      |> of_node_array
     ;;
 
     let finalize_or_panic t =

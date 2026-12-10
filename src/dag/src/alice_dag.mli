@@ -39,6 +39,11 @@ module type S = sig
   val leaves : 'a t -> 'a Node.t Seq.t
   val get_node : 'a t -> name:name_t -> 'a Node.t
 
+  (** [map_node t ~f] returns a new DAG with the same structure as [t] but
+      where the value associated with each node is the result of calling [f] on
+      the corresponding node in [t]. *)
+  val map_node : 'a t -> f:('a Node.t -> 'b) -> 'b t
+
   val to_string_graph
     :  'a t
     -> node_to_string:('a Node.t -> string)
