@@ -89,8 +89,8 @@ module Action_builder = struct
       [Typed_op.t]. Commands are generated in the context of building artifacts
       of a single package and it's assumed that all the package's dependencies
       have already been built when building the current package. *)
-  type ('exe, 'lib) t =
-    { package_with_deps : ('exe, 'lib) Package_with_deps.t
+  type t =
+    { package_with_deps : Package_with_deps.t
     ; package_base_dir : Package_base_dir.t
     ; build_config : Build_config.t
     ; compile_args : compile_args
@@ -110,7 +110,6 @@ module Action_builder = struct
     let package = Package_with_deps.package package_with_deps in
     let transitive_dep_libs =
       Package_with_deps.transitive_dependency_closure_excluding_package package_with_deps
-      |> List.map ~f:Package.Typed.package
     in
     let get_package_base_dir package =
       let build_dir = Package_base_dir.build_dir package_base_dir in
@@ -667,27 +666,22 @@ let make_action_graph
 ;;
 
 let run
-  : type exe lib.
-    (exe, lib) Build_graph.t
-    -> (exe, lib) Package_with_deps.t
-    -> Package_base_dir.t
-    -> Build_config.t
-    -> Config_script.Output.t
-    -> any_dep_built:Built_status.t
-    -> Built_status.t
+      build_graph
+      package_with_deps
+      package_base_dir
+      build_config
+      config_script_output
+      ~any_dep_built
   =
-  fun build_graph
-    package_with_deps
-    package_base_dir
-    build_config
-    config_script_output
-    ~any_dep_built ->
   let open Alice_ui in
+  let package = Package_with_deps.package package_with_deps in
   let build_plans =
-    match Package_with_deps.type_ package_with_deps with
-    | Exe_only -> [ Build_graph.plan_exe build_graph ]
-    | Lib_only -> [ Build_graph.plan_lib build_graph; Build_graph.plan_lsp build_graph ]
-    | Exe_and_lib ->
+    match Package.contains_exe package, Package.contains_lib package with
+    | false, false -> []
+    | true, false -> [ Build_graph.plan_exe build_graph ]
+    | false, true ->
+      [ Build_graph.plan_lib build_graph; Build_graph.plan_lsp build_graph ]
+    | true, true ->
       [ Build_graph.plan_lib build_graph
       ; Build_graph.plan_lsp build_graph
       ; Build_graph.plan_exe build_graph

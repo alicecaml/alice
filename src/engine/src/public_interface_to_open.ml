@@ -4,21 +4,21 @@ module Package_with_deps = Dependency_graph.Package_with_deps
 
 type t =
   { package : Package.t
-  ; transitive_dependency_closure_excluding_package : Package.Typed.lib_only_t list
+  ; transitive_dependency_closure_excluding_package : Package.t list
   }
 
 let to_dyn { package; transitive_dependency_closure_excluding_package } =
   Dyn.record
     [ "package", Package.to_dyn package
     ; ( "transitive_dependency_closure_excluding_package"
-      , Dyn.list Package.Typed.to_dyn transitive_dependency_closure_excluding_package )
+      , Dyn.list Package.to_dyn transitive_dependency_closure_excluding_package )
     ]
 ;;
 
 let equal t { package; transitive_dependency_closure_excluding_package } =
   Package.equal t.package package
   && List.equal
-       ~eq:Package.Typed.equal
+       ~eq:Package.equal
        t.transitive_dependency_closure_excluding_package
        transitive_dependency_closure_excluding_package
 ;;
@@ -46,7 +46,7 @@ let source_code { package; transitive_dependency_closure_excluding_package } =
         let shadow =
           sprintf
             "module %s = struct end"
-            (Module_name.internal_modules (Package.Typed.name package)
+            (Module_name.internal_modules (Package.name package)
              |> Module_name.to_string_uppercase_first_letter)
         in
         [ shadow; deprecated_message ])
@@ -77,7 +77,7 @@ its transitive closure. Thus they must be shadowed again here. *)|}
         let shadow =
           sprintf
             "module %s = struct end"
-            (Module_name.public_interface_to_open (Package.Typed.name package)
+            (Module_name.public_interface_to_open (Package.name package)
              |> Module_name.to_string_uppercase_first_letter)
         in
         [ shadow; deprecated_message ])

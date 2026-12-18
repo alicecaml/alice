@@ -6,27 +6,25 @@ module Builtin_module = Alice_builtin_module
 module Dag = Alice_dag.Make (Package_name)
 
 type nonrec t =
-  { dag : Package.Typed.lib_only_t Dag.t
-  ; all_nodes_in_dependency_order : Package.Typed.lib_only_t Dag.Node.t list
+  { dag : Package.t Dag.t
+  ; all_nodes_in_dependency_order : Package.t Dag.Node.t list
   }
 
 let to_dyn { dag; all_nodes_in_dependency_order } =
   Dyn.record
-    [ "dag", Dag.to_dyn Package.Typed.to_dyn dag
+    [ "dag", Dag.to_dyn Package.to_dyn dag
     ; ( "all_nodes_in_dependency_order"
-      , Dyn.list (Dag.Node.to_dyn Package.Typed.to_dyn) all_nodes_in_dependency_order )
+      , Dyn.list (Dag.Node.to_dyn Package.to_dyn) all_nodes_in_dependency_order )
     ]
 ;;
 
 module Staging = struct
   include Dag.Staging
 
-  let add_package_typed t package_typed =
-    let name = Package.name (Package.Typed.package package_typed) in
-    let child_names =
-      Package.Typed.package package_typed |> Package.dependencies |> Dependencies.names
-    in
-    add_or_panic t name package_typed ~eq:Package.Typed.equal ~child_names
+  let add_package t package =
+    let name = Package.name package in
+    let child_names = Package.dependencies package |> Dependencies.names in
+    add_or_panic t name package ~eq:Package.equal ~child_names
   ;;
 
   let finalize t =
@@ -82,22 +80,6 @@ let load_dependency package dep =
          ])
 ;;
 
-(* Ensures a given dependency package contains a library, and returns a typed
-   package that statically ensures that the package has a library. *)
-let package_to_non_exe_typed_package ~root_package dep_package =
-  match Package.typed dep_package with
-  | `Exe_only _ ->
-    user_exn
-      [ Pp.textf
-          "The package %S does not contain a library, but is a transitive dependency of \
-           %S."
-          (Package.id dep_package |> Package_id.name_v_version_string)
-          (Package.id root_package |> Package_id.name_v_version_string)
-      ]
-  | `Lib_only pt -> pt
-  | `Exe_and_lib pt -> Package.Typed.limit_to_lib_only pt
-;;
-
 (* Returns a list of packages reachable through an initial list of dependency
    packages. The root package should not be in the initial list of
    dependencies. *)
@@ -136,7 +118,6 @@ let transitive_dependency_closure ~root_package initial_deps =
     |> Package_id.Map.of_list_exn
   in
   Package_id.Map.values (loop seen initial_deps)
-  |> List.map ~f:(package_to_non_exe_typed_package ~root_package)
 ;;
 
 let transitive_dependency_closure_regular_deps root_package =
@@ -160,7 +141,7 @@ let transitive_dependency_closure_config_script_deps root_package =
 ;;
 
 let of_closure closure =
-  let staging = List.fold_left closure ~init:Staging.empty ~f:Staging.add_package_typed in
+  let staging = List.fold_left closure ~init:Staging.empty ~f:Staging.add_package in
   Staging.finalize staging
 ;;
 
@@ -176,26 +157,20 @@ let compute ~dep_type package =
 let of_package_config_script_deps package = compute ~dep_type:`Config_script package
 
 module Package_with_deps = struct
-  type nonrec ('exe, 'lib) t =
-    { package_typed : ('exe, 'lib) Package.Typed.t
+  type nonrec t =
+    { package : Package.t
     ; dependency_dag : t
     ; is_root : bool
     }
 
-  type lib_only_t = (Type_bool.false_t, Type_bool.true_t) t
-
-  let of_package_typed package_typed =
-    let dependency_dag =
-      compute ~dep_type:`Regular (Package.Typed.package package_typed)
-    in
-    { package_typed; dependency_dag; is_root = true }
+  let of_package package =
+    let dependency_dag = compute ~dep_type:`Regular package in
+    { package; dependency_dag; is_root = true }
   ;;
 
   let dependency_graph { dependency_dag; _ } = dependency_dag
-  let package_typed { package_typed; _ } = package_typed
-  let package t = package_typed t |> Package.Typed.package
+  let package { package; _ } = package
   let package_id t = package t |> Package.id
-  let type_ t = package_typed t |> Package.Typed.type_
   let name t = package t |> Package.name
   let id t = package t |> Package.id
   let builtin_modules t = package t |> Package.builtin_modules
@@ -207,21 +182,18 @@ module Package_with_deps = struct
     List.filter_map t.dependency_dag.all_nodes_in_dependency_order ~f:(fun node ->
       if Package_name.Set.mem (Dag.Node.name node) immediate_dep_names
       then (
-        let package_typed = Dag.Node.value node in
-        Some { package_typed; dependency_dag = t.dependency_dag; is_root = false })
+        let package = Dag.Node.value node in
+        Some { package; dependency_dag = t.dependency_dag; is_root = false })
       else None)
   ;;
 
-  let transitive_dependency_closure_excluding_package
-        { package_typed; dependency_dag; is_root }
+  let transitive_dependency_closure_excluding_package { package; dependency_dag; is_root }
     =
     let nodes =
       if is_root
       then dependency_dag.all_nodes_in_dependency_order
       else (
-        let start =
-          Dag.get_node dependency_dag.dag ~name:(Package.Typed.name package_typed)
-        in
+        let start = Dag.get_node dependency_dag.dag ~name:(Package.name package) in
         Dag.Node.transitive_closure_in_child_first_order start ~include_start:false)
     in
     List.map nodes ~f:Dag.Node.value
@@ -229,13 +201,11 @@ module Package_with_deps = struct
 
   let to_string_graph t =
     let node_to_string node =
-      Dag.Node.value node |> Package.Typed.id |> Package_id.name_v_version_string
+      Dag.Node.value node |> Package.id |> Package_id.name_v_version_string
     in
     Dag.to_string_graph t.dependency_dag.dag ~node_to_string
     |> String.Map.add
-         ~key:
-           (Package_id.name_v_version_string
-              (Package.id (Package.Typed.package t.package_typed)))
+         ~key:(Package_id.name_v_version_string (Package.id t.package))
          ~data:
            (Dag.roots t.dependency_dag.dag
             |> Seq.map ~f:node_to_string
@@ -247,14 +217,14 @@ end
 
 let transitive_dependency_closure_in_dependency_order t =
   List.map t.all_nodes_in_dependency_order ~f:(fun node ->
-    let package_typed = Dag.Node.value node in
-    { Package_with_deps.package_typed; is_root = false; dependency_dag = t })
+    let package = Dag.Node.value node in
+    { Package_with_deps.package; is_root = false; dependency_dag = t })
 ;;
 
 let roots t =
   Dag.roots t.dag
   |> Seq.map ~f:(fun node ->
-    let package_typed = Dag.Node.value node in
-    { Package_with_deps.package_typed; is_root = false; dependency_dag = t })
+    let package = Dag.Node.value node in
+    { Package_with_deps.package; is_root = false; dependency_dag = t })
   |> List.of_seq
 ;;

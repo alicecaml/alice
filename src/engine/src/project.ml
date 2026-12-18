@@ -88,18 +88,9 @@ let rec run_config_script t package package_build_config =
       ~any_dep_built
 
 (* Build a package, assuming all of its dependencies have already been built. *)
-and build_single_package
-  : type exe lib.
-    t
-    -> (exe, lib) Package_with_deps.t
-    -> Build_config.t
-    -> any_dep_built:Built_status.t
-    -> Built_status.t
-  =
-  fun t package_with_deps build_config ~any_dep_built ->
-  let package_typed = Package_with_deps.package_typed package_with_deps in
-  let package = Package.Typed.package package_typed in
-  let build_graph = Build_graph.create package_typed t.build_dir build_config in
+and build_single_package t package_with_deps build_config ~any_dep_built =
+  let package = Package_with_deps.package package_with_deps in
+  let build_graph = Build_graph.create package t.build_dir build_config in
   let package_base_dir =
     Build_dir.package_base_dir_of_build_config
       t.build_dir
@@ -176,11 +167,11 @@ let build_package_with_deps t root_package_with_deps build_config =
   root_package_built
 ;;
 
-let build_package_typed t package_typed build_config =
+let build_package t package build_config =
   let open Alice_ui in
   let get_time () = Unix.gettimeofday () in
   let time_start_s = get_time () in
-  let package_with_deps = Package_with_deps.of_package_typed package_typed in
+  let package_with_deps = Package_with_deps.of_package package in
   write_dot_merlin t package_with_deps build_config;
   let root_package_built = build_package_with_deps t package_with_deps build_config in
   match (root_package_built : Built_status.t) with
@@ -209,23 +200,11 @@ let build_package_typed t package_typed build_config =
               ]))
 ;;
 
-let build_package t package build_config =
-  Package.with_typed
-    { f = (fun package_typed -> build_package_typed t package_typed build_config) }
-    package
-;;
-
 let build t (build_config : Build_config.t) = build_package t t.package build_config
 
 let run t (build_config : Build_config.t) ~args =
   let open Alice_ui in
-  let package_typed =
-    match Package.typed t.package with
-    | `Lib_only _ -> user_exn [ Pp.text "Cannot run project as it lacks an executable." ]
-    | `Exe_only pt -> pt
-    | `Exe_and_lib pt -> Package.Typed.limit_to_exe_only pt
-  in
-  build_package_typed t package_typed build_config;
+  build_package t t.package build_config;
   let exe_name =
     Package.name t.package
     |> Package_name.to_string
@@ -273,17 +252,10 @@ let clean t =
 ;;
 
 let dot_build_artifacts t build_config =
-  Package.with_typed
-    { f = (fun pt -> Build_graph.create pt t.build_dir build_config |> Build_graph.dot) }
-    t.package
+  Build_graph.create t.package t.build_dir build_config |> Build_graph.dot
 ;;
 
 let dot_dependencies t =
-  Package.with_typed
-    { f =
-        (fun pt ->
-          Dependency_graph.Package_with_deps.dot
-            (Dependency_graph.Package_with_deps.of_package_typed pt))
-    }
-    t.package
+  Dependency_graph.Package_with_deps.of_package t.package
+  |> Dependency_graph.Package_with_deps.dot
 ;;

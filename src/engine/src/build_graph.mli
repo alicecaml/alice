@@ -22,18 +22,12 @@ end
 
 (** A DAG that knows how to build a collection of interdependent files and the
     dependencies between each file. *)
-type ('exe, 'lib) t
+type t
 
-val to_dyn : (_, _) t -> Dyn.t
-
-val create
-  :  ('exe, 'lib) Package.Typed.t
-  -> Build_dir.t
-  -> Build_config.t
-  -> ('exe, 'lib) t
-
-val node_of_op : (_, _) t -> op:Op.t -> Build_node.t
-val plan_exe : (true_t, _) t -> Build_node.t
-val plan_lib : (_, true_t) t -> Build_node.t
-val plan_lsp : (_, true_t) t -> Build_node.t
-val dot : (_, _) t -> string
+val to_dyn : t -> Dyn.t
+val create : Package.t -> Build_dir.t -> Build_config.t -> t
+val node_of_op : t -> op:Op.t -> Build_node.t
+val plan_exe : t -> Build_node.t
+val plan_lib : t -> Build_node.t
+val plan_lsp : t -> Build_node.t
+val dot : t -> string

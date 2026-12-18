@@ -431,16 +431,16 @@ let lsp_ops build_dag_ocaml_compilation_only package compiler_backend =
   }
 ;;
 
-type ('exe, 'lib) t =
+type t =
   { build_dag : Build_dag.t
-  ; package_typed : ('exe, 'lib) Package.Typed.t
+  ; package : Package.t
   ; lsp_ops : lsp_ops option
   }
 
-let to_dyn { build_dag; package_typed; lsp_ops } =
+let to_dyn { build_dag; package; lsp_ops } =
   Dyn.record
     [ "build_dag", Build_dag.to_dyn build_dag
-    ; "package_typed", Package.Typed.to_dyn package_typed
+    ; "package_typed", Package.to_dyn package
     ; ( "lsp_ops"
       , Dyn.option
           (fun { lsp_ops_compile_source; lsp_ops_compile_interface } ->
@@ -455,13 +455,8 @@ let to_dyn { build_dag; package_typed; lsp_ops } =
     ]
 ;;
 
-let create
-  : type exe lib.
-    (exe, lib) Package.Typed.t -> Build_dir.t -> Build_config.t -> (exe, lib) t
-  =
-  fun package_typed build_dir build_config ->
+let create package build_dir build_config =
   let open Op in
-  let package = Package.Typed.package package_typed in
   let src_dir = Package.src_dir_exn package in
   let ocaml_compilation_ops =
     compute_ocaml_compilation_ops src_dir (Package.id package) build_dir build_config
@@ -534,17 +529,15 @@ let create
     ]
   in
   let link_ops =
-    match Package.Typed.type_ package_typed with
-    | Exe_only -> link_executable ()
-    | Lib_only -> link_library ()
-    | Exe_and_lib -> link_library () @ link_executable ()
+    (if Package.contains_exe package then link_executable () else [])
+    @ if Package.contains_lib package then link_library () else []
   in
   let lsp_ops =
-    match Package.Typed.type_ package_typed with
-    | Exe_only -> None
-    | Lib_only | Exe_and_lib ->
+    if Package.contains_lib package
+    then
       Some
         (lsp_ops build_dag_ocaml_compilation_only package build_config.compiler_backend)
+    else None
   in
   let build_dag =
     let lsp_ops =
@@ -566,21 +559,18 @@ let create
     in
     Build_dag.of_ops (all_compilation_ops @ link_ops @ lsp_ops)
   in
-  { build_dag; package_typed; lsp_ops }
+  { build_dag; package; lsp_ops }
 ;;
 
 let node_of_op { build_dag; _ } ~op = Build_dag.get_node build_dag ~name:op
+let plan_exe { build_dag; _ } = Build_dag.link_executable_op_node_or_panic build_dag
+let plan_lib { build_dag; _ } = Build_dag.link_library_op_node_or_panic build_dag
 
-let plan_exe ({ build_dag; _ } : (Type_bool.true_t, _) t) =
-  Build_dag.link_executable_op_node_or_panic build_dag
-;;
-
-let plan_lib ({ build_dag; _ } : (_, Type_bool.true_t) t) =
-  Build_dag.link_library_op_node_or_panic build_dag
-;;
-
-let plan_lsp ({ build_dag; lsp_ops; _ } : (_, Type_bool.true_t) t) =
-  let lsp_ops = Option.get lsp_ops in
+let plan_lsp { build_dag; lsp_ops; _ } =
+  let lsp_ops =
+    (* TODO: don't use [Option.get] *)
+    Option.get lsp_ops
+  in
   Build_dag.get_node build_dag ~name:(Compile_ocaml_source lsp_ops.lsp_ops_compile_source)
 ;;
 

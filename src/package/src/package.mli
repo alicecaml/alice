@@ -4,11 +4,16 @@ open Alice_hierarchy
 open Alice_package_meta
 module Builtin_module = Alice_builtin_module
 
+(** A package within the local filesystem *)
 type t
 
 val to_dyn : t -> Dyn.t
 val equal : t -> t -> bool
+
+(** Validate a package with root directory [root] (the directory containnig
+    Alice.kdl and the src directory), returning the package. *)
 val create : root:Absolute_path.non_root_t -> meta:Package_meta.t -> t
+
 val read_root : Absolute_path.non_root_t -> t
 val root : t -> Absolute_path.non_root_t
 val meta : t -> Package_meta.t
@@ -19,6 +24,8 @@ val dependencies : t -> Dependencies.t
 val dependency_names : t -> Package_name.t list
 val builtin_modules : t -> Builtin_module.Set.t
 val config_script_path : t -> Absolute_path.non_root_t option
+val contains_exe : t -> bool
+val contains_lib : t -> bool
 
 (** The file inside the source directory containing the entry point for the
     executable. *)
@@ -34,50 +41,3 @@ val src : Basename.t
 val src_dir_path : t -> Absolute_path.non_root_t
 
 val src_dir_exn : t -> File_non_root.dir
-
-module Typed : sig
-  type package := t
-
-  type ('exe, 'lib) type_ =
-    | Exe_only : (true_t, false_t) type_
-    | Lib_only : (false_t, true_t) type_
-    | Exe_and_lib : (true_t, true_t) type_
-
-  (** A package with type-level boolean type annotations indicating whether it
-      contains an executable or a library or both. *)
-  type ('exe, 'lib) t
-
-  type lib_only_t = (false_t, true_t) t
-  type exe_only_t = (true_t, false_t) t
-  type exe_and_lib_t = (true_t, true_t) t
-
-  val to_dyn : (_, _) t -> Dyn.t
-  val equal : ('exe, 'lib) t -> ('exe, 'lib) t -> bool
-
-  (** Ignore the presence of a library in a package containing both a library
-      and an executable. *)
-  val limit_to_exe_only : exe_and_lib_t -> exe_only_t
-
-  (** Ignore the presence of an executable in a package containing both an
-      executable and a library. *)
-  val limit_to_lib_only : exe_and_lib_t -> lib_only_t
-
-  val package : (_, _) t -> package
-  val name : (_, _) t -> Package_name.t
-  val id : (_, _) t -> Package_id.t
-  val builtin_modules : (_, _) t -> Builtin_module.Set.t
-  val type_ : ('exe, 'lib) t -> ('exe, 'lib) type_
-  val contains_exe : ('exe, _) t -> 'exe Type_bool.t
-  val contains_lib : (_, 'lib) t -> 'lib Type_bool.t
-end
-
-val typed
-  :  t
-  -> [ `Exe_only of (true_t, false_t) Typed.t
-     | `Lib_only of (false_t, true_t) Typed.t
-     | `Exe_and_lib of (true_t, true_t) Typed.t
-     ]
-
-type 'a with_typed = { f : 'exe 'lib. ('exe, 'lib) Typed.t -> 'a }
-
-val with_typed : 'a with_typed -> t -> 'a
