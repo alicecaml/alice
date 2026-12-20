@@ -19,7 +19,7 @@ val run
   -> Package_meta.t
   -> package_build_config:Build_config.t
   -> config_script_build_config:Build_config.t
-  -> config_script_dependency_graph:Dependency_graph.t
+  -> package_with_config_script_deps:Package.With_deps.t
   -> config_script_source_path:Absolute_path.non_root_t
   -> any_dep_built:Built_status.t
   -> Output.t * Built_status.t

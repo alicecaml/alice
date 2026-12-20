@@ -33,6 +33,11 @@ module type S = sig
         true then the final node will always be [t] in [t]. Otherwise [start]
         will not appear in the output. *)
     val transitive_closure_in_child_first_order : 'a t -> include_start:bool -> 'a t list
+
+    val transitive_closure_string_graph
+      :  'a t
+      -> to_string:('a t -> string)
+      -> String.Set.t String.Map.t
   end
 
   val roots : 'a t -> 'a Node.t Seq.t

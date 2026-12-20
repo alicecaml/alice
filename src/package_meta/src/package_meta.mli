@@ -10,6 +10,17 @@ module Config_script_meta : sig
   val builtin_modules : t -> Builtin_module.Set.t
 end
 
+module type S = sig
+  type t
+
+  val id : t -> Package_id.t
+  val name : t -> Package_name.t
+  val version : t -> Semantic_version.t
+  val dependencies : t -> Dependencies.t
+  val builtin_modules : t -> Builtin_module.Set.t
+  val config_script : t -> Config_script_meta.t
+end
+
 type t
 
 val to_dyn : t -> Dyn.t
@@ -22,9 +33,4 @@ val create
   -> config_script:Config_script_meta.t
   -> t
 
-val id : t -> Package_id.t
-val name : t -> Package_name.t
-val version : t -> Semantic_version.t
-val dependencies : t -> Dependencies.t
-val builtin_modules : t -> Builtin_module.Set.t
-val config_script : t -> Config_script_meta.t
+include S with type t := t

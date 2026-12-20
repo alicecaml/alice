@@ -3,7 +3,6 @@ open Alice_package
 open Alice_hierarchy
 open Alice_error
 module File_ops = Alice_io.File_ops
-module Package_with_deps = Dependency_graph.Package_with_deps
 module Package_base_dir = Build_dir.Package_base_dir
 open Alice_ocaml_toolchain
 
@@ -35,16 +34,17 @@ let write_dot_merlin_initial t =
 ;;
 
 let write_dot_merlin t root_package_with_deps build_config =
-  let config_script_dependency_graph =
-    Dependency_graph.of_package_config_script_deps
-      (Package_with_deps.package root_package_with_deps)
+  let package_with_deps =
+    Package.with_deps (Package.With_deps.package root_package_with_deps)
+  and package_with_config_script_deps =
+    Package.with_config_script_deps (Package.With_deps.package root_package_with_deps)
   in
   let text =
     Dot_merlin.dot_merlin_text
-      root_package_with_deps
+      ~package_with_deps
+      ~package_with_config_script_deps
       t.build_dir
       build_config
-      ~config_script_dependency_graph
   in
   File_ops.write_text_file (dot_merlin_path t) text
 ;;
@@ -69,32 +69,30 @@ let rec run_config_script t package package_build_config =
     let config_script_build_config =
       Build_config.for_config_script package_build_config
     in
-    let config_script_dependency_graph =
-      Dependency_graph.of_package_config_script_deps package
-    in
+    let package_with_config_script_deps = Package.with_config_script_deps package in
     let any_dep_built =
       (* Build the config scripts dependencies using the config script's build
          config so the resulting library archives are compatible with the way
          we'll build the config script. *)
-      build_dependency_graph t config_script_dependency_graph config_script_build_config
+      build_package_deps t package_with_config_script_deps config_script_build_config
     in
     Config_script.run
       t.build_dir
       (Package.meta package)
       ~package_build_config
       ~config_script_build_config
-      ~config_script_dependency_graph
+      ~package_with_config_script_deps
       ~config_script_source_path
       ~any_dep_built
 
 (* Build a package, assuming all of its dependencies have already been built. *)
 and build_single_package t package_with_deps build_config ~any_dep_built =
-  let package = Package_with_deps.package package_with_deps in
+  let package = Package.With_deps.package package_with_deps in
   let build_graph = Build_graph.create package t.build_dir build_config in
   let package_base_dir =
     Build_dir.package_base_dir_of_build_config
       t.build_dir
-      (Package_with_deps.id package_with_deps)
+      (Package.With_deps.id package_with_deps)
       build_config
   in
   let config_script_output, config_script_built =
@@ -109,16 +107,16 @@ and build_single_package t package_with_deps build_config ~any_dep_built =
     ~any_dep_built:(Built_status.either_built any_dep_built config_script_built)
 
 (* Returns whether any package was built. *)
-and build_dependency_graph t dependency_graph build_config =
+and build_package_deps t package_with_deps build_config =
   let build_single_package package_with_deps ~any_dep_built =
     build_single_package t package_with_deps build_config ~any_dep_built
   in
   let rec build_package_building_deps_first package_with_deps ~already_built_packages =
-    let package_id = Package_with_deps.id package_with_deps in
+    let package_id = Package.With_deps.id package_with_deps in
     match Package_id.Map.find_opt package_id already_built_packages with
     | Some package_built -> package_built, already_built_packages
     | None ->
-      let deps = Package_with_deps.immediate_deps_in_dependency_order package_with_deps in
+      let deps = Package.With_deps.immediate_dependencies package_with_deps in
       let deps_built, already_built_packages =
         List.fold_left
           deps
@@ -140,7 +138,7 @@ and build_dependency_graph t dependency_graph build_config =
       package_built, already_built_packages
   in
   List.fold_left
-    (Dependency_graph.roots dependency_graph)
+    (Package.With_deps.immediate_dependencies package_with_deps)
     ~init:([], Package_id.Map.empty)
     ~f:(fun (packages_built, already_built_packages) root ->
       let package_built, already_built_packages =
@@ -156,12 +154,7 @@ let build_package_with_deps t root_package_with_deps build_config =
     build_single_package t package_with_deps build_config ~any_dep_built
   in
   let root_package_built : Built_status.t =
-    let any_dep_built =
-      build_dependency_graph
-        t
-        (Package_with_deps.dependency_graph root_package_with_deps)
-        build_config
-    in
+    let any_dep_built = build_package_deps t root_package_with_deps build_config in
     build_single_package root_package_with_deps ~any_dep_built
   in
   root_package_built
@@ -171,7 +164,7 @@ let build_package t package build_config =
   let open Alice_ui in
   let get_time () = Unix.gettimeofday () in
   let time_start_s = get_time () in
-  let package_with_deps = Package_with_deps.of_package package in
+  let package_with_deps = Package.with_deps package in
   write_dot_merlin t package_with_deps build_config;
   let root_package_built = build_package_with_deps t package_with_deps build_config in
   match (root_package_built : Built_status.t) with
@@ -255,7 +248,4 @@ let dot_build_artifacts t build_config =
   Build_graph.create t.package t.build_dir build_config |> Build_graph.dot
 ;;
 
-let dot_dependencies t =
-  Dependency_graph.Package_with_deps.of_package t.package
-  |> Dependency_graph.Package_with_deps.dot
-;;
+let dot_dependencies t = Package.with_deps t.package |> Package.With_deps.dot

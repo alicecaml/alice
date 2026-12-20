@@ -26,6 +26,11 @@ module type S = sig
     val children : 'a t -> 'a t list
     val parents : 'a t -> 'a t list
     val transitive_closure_in_child_first_order : 'a t -> include_start:bool -> 'a t list
+
+    val transitive_closure_string_graph
+      :  'a t
+      -> to_string:('a t -> string)
+      -> String.Set.t String.Map.t
   end
 
   val roots : 'a t -> 'a Node.t Seq.t
@@ -103,6 +108,21 @@ module Make (Name : Name) = struct
         transitive_closure_multi_in_parent_first_order (Nonempty_list.singleton t)
       in
       List.rev (if include_start then x :: xs else xs)
+    ;;
+
+    let transitive_closure_string_graph t ~to_string =
+      transitive_closure_in_child_first_order t ~include_start:true
+      |> List.filter_map ~f:(fun (node : _ t) ->
+        if List.is_empty node.children
+        then None
+        else (
+          let value =
+            List.map node.children ~f:(fun (child : _ t) -> to_string child)
+            |> String.Set.of_list
+          in
+          let key = to_string node in
+          Some (key, value)))
+      |> String.Map.of_list_exn
     ;;
   end
 

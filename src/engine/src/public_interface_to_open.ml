@@ -1,6 +1,5 @@
 open! Alice_stdlib
 open Alice_package
-module Package_with_deps = Dependency_graph.Package_with_deps
 
 type t =
   { package : Package.t
@@ -24,9 +23,9 @@ let equal t { package; transitive_dependency_closure_excluding_package } =
 ;;
 
 let of_package_with_deps package_with_deps =
-  let package = Package_with_deps.package package_with_deps in
+  let package = Package.With_deps.package package_with_deps in
   let transitive_dependency_closure_excluding_package =
-    Package_with_deps.transitive_dependency_closure_excluding_package package_with_deps
+    Package.With_deps.exclusive_transitive_dependency_closure package_with_deps
   in
   { package; transitive_dependency_closure_excluding_package }
 ;;

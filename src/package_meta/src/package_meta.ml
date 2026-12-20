@@ -39,6 +39,17 @@ module Config_script_meta = struct
   let builtin_modules t = t.inputs.builtin_modules
 end
 
+module type S = sig
+  type t
+
+  val id : t -> Package_id.t
+  val name : t -> Package_name.t
+  val version : t -> Semantic_version.t
+  val dependencies : t -> Dependencies.t
+  val builtin_modules : t -> Builtin_module.Set.t
+  val config_script : t -> Config_script_meta.t
+end
+
 type t =
   { id : Package_id.t
   ; inputs : Inputs.t

@@ -3,7 +3,7 @@ open Alice_package
 
 val run
   :  Build_graph.t
-  -> Dependency_graph.Package_with_deps.t
+  -> Package.With_deps.t
   -> Build_dir.Package_base_dir.t
   -> Build_config.t
   -> Config_script.Output.t

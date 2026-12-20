@@ -1,7 +1,6 @@
 open! Alice_stdlib
 open Alice_package
 open Alice_hierarchy
-open Type_bool
 
 module Build_node : sig
   (** A node in the build graph represents a single operation which consumes

@@ -2,7 +2,7 @@ open! Alice_stdlib
 open Alice_hierarchy
 open Alice_package
 open Alice_ocaml_toolchain
-open Dependency_graph
+module Builtin_module = Alice_builtin_module
 module Package_base_dir = Build_dir.Package_base_dir
 
 let basename = Basename.of_filename ".merlin"
@@ -22,17 +22,17 @@ let dot_merlin_text_initial () =
 ;;
 
 let dot_merlin_text
-      package_with_deps
+      ~package_with_deps
+      ~package_with_config_script_deps
       build_dir
       (build_config : Build_config.t)
-      ~config_script_dependency_graph
   =
   let get_package_base_dir dep =
-    let dep_id = Package_with_deps.id dep in
+    let dep_id = Package.With_deps.id dep in
     Build_dir.package_base_dir_of_build_config build_dir dep_id build_config
   in
   let build_abs_paths_for_deps =
-    Package_with_deps.immediate_deps_in_dependency_order package_with_deps
+    Package.With_deps.immediate_dependencies package_with_deps
     |> List.concat_map ~f:(fun dep ->
       let package_base_dir = get_package_base_dir dep in
       [ Package_base_dir.public_dir package_base_dir
@@ -40,9 +40,9 @@ let dot_merlin_text
       ])
   in
   let build_abs_paths_for_config_script_deps =
-    Dependency_graph.roots config_script_dependency_graph
+    Package.With_deps.immediate_dependencies package_with_config_script_deps
     |> List.concat_map ~f:(fun dep ->
-      let dep_id = Package_with_deps.id dep in
+      let dep_id = Package.With_deps.id dep in
       let build_config = Build_config.for_config_script build_config in
       let package_base_dir =
         Build_dir.package_base_dir_of_build_config build_dir dep_id build_config
@@ -61,7 +61,7 @@ let dot_merlin_text
   in
   let build_rel_paths =
     let prefix =
-      Package_with_deps.package package_with_deps |> Alice_package.Package.root
+      Package.With_deps.package package_with_deps |> Alice_package.Package.root
     in
     to_relative_paths ~prefix
   in
@@ -74,7 +74,7 @@ let dot_merlin_text
     sprintf "B %s" (Absolute_path.to_filename ocamllib_path)
   in
   let builtin_modules_lines =
-    Package_with_deps.builtin_modules package_with_deps
+    Package.With_deps.builtin_modules package_with_deps
     |> Builtin_module.Set.to_list
     |> List.map ~f:(fun builtin_module ->
       sprintf

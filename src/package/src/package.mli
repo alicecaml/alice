@@ -1,5 +1,4 @@
 open! Alice_stdlib
-open Type_bool
 open Alice_hierarchy
 open Alice_package_meta
 module Builtin_module = Alice_builtin_module
@@ -14,15 +13,12 @@ val equal : t -> t -> bool
     Alice.kdl and the src directory), returning the package. *)
 val create : root:Absolute_path.non_root_t -> meta:Package_meta.t -> t
 
+include Package_meta.S with type t := t
+
 val read_root : Absolute_path.non_root_t -> t
 val root : t -> Absolute_path.non_root_t
 val meta : t -> Package_meta.t
-val id : t -> Package_id.t
-val name : t -> Package_name.t
-val version : t -> Semantic_version.t
-val dependencies : t -> Dependencies.t
 val dependency_names : t -> Package_name.t list
-val builtin_modules : t -> Builtin_module.Set.t
 val config_script_path : t -> Absolute_path.non_root_t option
 val contains_exe : t -> bool
 val contains_lib : t -> bool
@@ -41,3 +37,19 @@ val src : Basename.t
 val src_dir_path : t -> Absolute_path.non_root_t
 
 val src_dir_exn : t -> File_non_root.dir
+
+module With_deps : sig
+  type package := t
+  type t
+
+  include Package_meta.S with type t := t
+
+  val package : t -> package
+  val meta : t -> Package_meta.t
+  val immediate_dependencies : t -> t list
+  val exclusive_transitive_dependency_closure : t -> package list
+  val dot : t -> string
+end
+
+val with_deps : t -> With_deps.t
+val with_config_script_deps : t -> With_deps.t

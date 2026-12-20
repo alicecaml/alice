@@ -6,8 +6,8 @@ val basename : Basename.t
 val dot_merlin_text_initial : unit -> string
 
 val dot_merlin_text
-  :  Dependency_graph.Package_with_deps.t
+  :  package_with_deps:Package.With_deps.t
+  -> package_with_config_script_deps:Package.With_deps.t
   -> Build_dir.t
   -> Build_config.t
-  -> config_script_dependency_graph:Dependency_graph.t
   -> string

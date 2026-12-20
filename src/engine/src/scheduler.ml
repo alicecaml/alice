@@ -6,7 +6,6 @@ open Alice_ocaml_toolchain
 module File_ops = Alice_io.File_ops
 module Log = Alice_log
 module Build_node = Build_graph.Build_node
-module Package_with_deps = Dependency_graph.Package_with_deps
 module Builtin_module = Alice_builtin_module
 module Package_base_dir = Build_dir.Package_base_dir
 module Gen_file = Op.Gen_file
@@ -90,7 +89,7 @@ module Action_builder = struct
       of a single package and it's assumed that all the package's dependencies
       have already been built when building the current package. *)
   type t =
-    { package_with_deps : Package_with_deps.t
+    { package_with_deps : Package.With_deps.t
     ; package_base_dir : Package_base_dir.t
     ; build_config : Build_config.t
     ; compile_args : compile_args
@@ -107,9 +106,9 @@ module Action_builder = struct
         (build_config : Build_config.t)
         (config_script_output : Config_script.Output.t)
     =
-    let package = Package_with_deps.package package_with_deps in
+    let package = Package.With_deps.package package_with_deps in
     let transitive_dep_libs =
-      Package_with_deps.transitive_dependency_closure_excluding_package package_with_deps
+      Package.With_deps.exclusive_transitive_dependency_closure package_with_deps
     in
     let get_package_base_dir package =
       let build_dir = Package_base_dir.build_dir package_base_dir in
@@ -131,12 +130,12 @@ module Action_builder = struct
           Absolute_path.to_filename (public / archive))
       in
       let immediate_dep_libs =
-        Package_with_deps.immediate_deps_in_dependency_order package_with_deps
+        Package.With_deps.immediate_dependencies package_with_deps
       in
       let open_ =
         List.concat_map immediate_dep_libs ~f:(fun dep_lib ->
           let module_name =
-            Package_with_deps.name dep_lib |> Module_name.public_interface_to_open
+            Package.With_deps.name dep_lib |> Module_name.public_interface_to_open
           in
           [ "-open"; Module_name.to_string_uppercase_first_letter module_name ])
       in
@@ -156,7 +155,7 @@ module Action_builder = struct
     in
     let compile_args =
       let builtin_modules =
-        Package_with_deps.builtin_modules package_with_deps
+        Package.With_deps.builtin_modules package_with_deps
         |> Builtin_module.Set.to_list
         |> List.concat_map ~f:(fun builtin_module ->
           [ "-I"; sprintf "+%s" (Builtin_module.to_string builtin_module) ])
@@ -311,7 +310,7 @@ module Action_builder = struct
     | Pack_library { compiled_object_inputs; pack; _ } ->
       let package_pack =
         Op.Pack.create
-          (Package_with_deps.name t.package_with_deps)
+          (Package.With_deps.name t.package_with_deps)
           t.build_config.compiler_backend
       in
       if not (Op.Pack.equal pack package_pack)
@@ -612,7 +611,7 @@ let make_action_graph
       build_config
       config_script_output
   in
-  let package_id = Dependency_graph.Package_with_deps.package_id package_with_deps in
+  let package_id = Package.With_deps.id package_with_deps in
   let files_to_build =
     match (any_dep_built : Built_status.t) with
     | Built ->
@@ -674,7 +673,7 @@ let run
       ~any_dep_built
   =
   let open Alice_ui in
-  let package = Package_with_deps.package package_with_deps in
+  let package = Package.With_deps.package package_with_deps in
   let build_plans =
     match Package.contains_exe package, Package.contains_lib package with
     | false, false -> []
@@ -701,14 +700,14 @@ let run
   | Some action_graph ->
     if not (List.is_empty config_script_output.lines_to_print)
     then (
-      println (config_script_message_begin (Package_with_deps.id package_with_deps));
+      println (config_script_message_begin (Package.With_deps.id package_with_deps));
       List.iter config_script_output.lines_to_print ~f:(fun line ->
         println (config_script_message_line line));
-      println (config_script_message_end (Package_with_deps.id package_with_deps)));
+      println (config_script_message_end (Package.With_deps.id package_with_deps)));
     println
       (package_message
          `Building
-         (Package_with_deps.id package_with_deps)
+         (Package.With_deps.id package_with_deps)
          ~post:
            [ Pp.textf
                " (%s, %s)"

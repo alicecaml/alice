@@ -13,7 +13,7 @@ let run_config_script
       build_dir
       build_config
       package_meta
-      ~config_script_dependency_graph
+      ~package_with_config_script_deps
       ~config_script_source_path
   =
   let config_script_meta = Package_meta.config_script package_meta in
@@ -21,13 +21,12 @@ let run_config_script
     Package_meta.Config_script_meta.builtin_modules config_script_meta
   in
   let transitive_dep_libs =
-    Dependency_graph.transitive_dependency_closure_in_dependency_order
-      config_script_dependency_graph
-    |> List.map ~f:Dependency_graph.Package_with_deps.package
+    Package.With_deps.exclusive_transitive_dependency_closure
+      package_with_config_script_deps
   in
   let immediate_dep_libs =
-    Dependency_graph.roots config_script_dependency_graph
-    |> List.map ~f:Dependency_graph.Package_with_deps.package
+    Package.With_deps.immediate_dependencies package_with_config_script_deps
+    |> List.map ~f:Package.With_deps.package
   in
   let open_ =
     List.concat_map immediate_dep_libs ~f:(fun dep_lib ->
@@ -167,7 +166,7 @@ let run
       package_meta
       ~package_build_config
       ~config_script_build_config
-      ~config_script_dependency_graph
+      ~package_with_config_script_deps
       ~config_script_source_path
       ~any_dep_built
   =
@@ -197,7 +196,7 @@ let run
           build_dir
           config_script_build_config
           package_meta
-          ~config_script_dependency_graph
+          ~package_with_config_script_deps
           ~config_script_source_path
       in
       File_ops.mkdir_p (Package_base_dir.path base_dir);
